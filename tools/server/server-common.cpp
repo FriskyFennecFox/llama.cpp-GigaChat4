@@ -1646,13 +1646,15 @@ json oaicompat_chat_params_parse(
     }
     // new marker for each request, so the user cannot type it in the message text
     const std::string media_marker = get_media_marker(false);
+    const bool allow_empty_assistant =
+        opt.use_jinja && common_chat_templates_allow_empty_assistant(opt.tmpls.get(), has_tools);
     for (auto & msg : messages) {
         std::string role = json_value(msg, "role", std::string());
         if (role != "assistant" && !msg.contains("content")) {
             throw std::invalid_argument("All non-assistant messages must contain 'content'");
         }
         if (role == "assistant") {
-            if (!msg.contains("content") && !msg.contains("tool_calls")) {
+            if (!msg.contains("content") && !msg.contains("tool_calls") && !allow_empty_assistant) {
                 throw std::invalid_argument("Assistant message must contain either 'content' or 'tool_calls'!");
             }
             if (!msg.contains("content")) {
@@ -1674,7 +1676,7 @@ json oaicompat_chat_params_parse(
     auto caps = common_chat_templates_get_caps(opt.tmpls.get());
 
     common_chat_templates_inputs inputs;
-    inputs.messages               = common_chat_msgs_parse_oaicompat(messages);
+    inputs.messages               = common_chat_msgs_parse_oaicompat(messages, allow_empty_assistant);
     inputs.tools                  = common_chat_tools_parse_oaicompat(tools);
     inputs.tool_choice            = common_chat_tool_choice_parse_oaicompat(tool_choice, inputs.tools);
     inputs.json_schema            = json_schema.is_null() ? "" : json_schema.dump();
