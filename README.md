@@ -4,11 +4,11 @@ This fork merges pull request [#32767](https://github.com/ggml-org/llama.cpp/pul
 
 ## Compilation
 
-A Windows 11 build for CUDA 13.5 is avaiable in the "Releases". For Linux and/or CUDA 12.x, Vulkan, etc, please refer to [Build llama.cpp locally](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md).
+A Windows x64 build for CUDA 13.5 is available in the [Releases](https://github.com/FriskyFennecFox/llama.cpp-GigaChat4/releases). For Linux and/or CUDA 12.x, Vulkan, etc, please refer to [Build llama.cpp locally](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md).
 
 ## Benchmark results
 
-Running `llama-bench.exe` command on a system with **RTX 3060 12GB & 48GB DDR4 RAM**,
+Running `llama-bench.exe` on a system with **RTX 3060 12GB & 48GB DDR4 RAM**,
 
 ```
 llama-bench.exe --model "F:\GigaChat4-37B-A4B-base-Q6_K.gguf" --threads 5 -fitt 1024 -fitc 32768 -d 0,8192,16384 --main-gpu 0 --cache-type-k q8_0 --cache-type-v q8_0 --flash-attn on
@@ -29,7 +29,7 @@ Returns the following results,
 
 ## Example output
 
-Model: `GigaChat4-37B-A4B-base-Q6_K.gguf` from [Xylolabs/GigaChat4-37B-A4B-base-GGUF](https://huggingface.co/Xylolabs/GigaChat4-37B-A4B-base-GGUF)
+Model: `GigaChat4-37B-A4B-base-Q6_K.gguf` from [Xylolabs/GigaChat4-37B-A4B-base-GGUF](https://huggingface.co/Xylolabs/GigaChat4-37B-A4B-base-GGUF).
 
 Samplers:
 
@@ -67,4 +67,4 @@ The percentage of individuals who do not have a landline telephone has also drop
 
 ## Footnote
 
-The code merge has been done exclusively by an LLM (Gemini 4 Neon). The result was only verified on a Windows system exclusively for GigaChat4-37B-A4B, the bigger variant and the other models llama.cpp supports weren't verified. This build is for people who want to experiment with the GigaChat 4 series of models before the support is officially merged into the mainline llama.cpp.
+The code merge has been done exclusively by an LLM (Gemini 4 Neon). The result was verified on a Windows system exclusively for GigaChat4-37B-A4B, the bigger variant and the other models llama.cpp supports weren't verified. This build is for people who want to experiment with the GigaChat 4 series of models before the support is officially merged into the mainline llama.cpp.
