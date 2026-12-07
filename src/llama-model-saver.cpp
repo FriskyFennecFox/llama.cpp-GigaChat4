@@ -515,11 +515,17 @@ void llama_model_saver::add_kv_from_model() {
 
     add_kv(LLM_KV_SHORTCONV_L_CACHE,                 hparams.n_shortconv_l_cache);
 
-    const bool xielu_per_layer = model->arch == LLM_ARCH_APERTUS;
-    add_kv(LLM_KV_XIELU_ALPHA_N,                     hparams.xielu_alpha_n, xielu_per_layer);
-    add_kv(LLM_KV_XIELU_ALPHA_P,                     hparams.xielu_alpha_p, xielu_per_layer);
-    add_kv(LLM_KV_XIELU_BETA,                        hparams.xielu_beta,    xielu_per_layer);
-    add_kv(LLM_KV_XIELU_EPS,                         hparams.xielu_eps,     xielu_per_layer);
+    if (model->arch == LLM_ARCH_APERTUS) {
+        add_kv_per_layer(LLM_KV_XIELU_ALPHA_N,       hparams.xielu_alpha_n, hparams.n_layer());
+        add_kv_per_layer(LLM_KV_XIELU_ALPHA_P,       hparams.xielu_alpha_p, hparams.n_layer());
+        add_kv_per_layer(LLM_KV_XIELU_BETA,          hparams.xielu_beta,    hparams.n_layer());
+        add_kv_per_layer(LLM_KV_XIELU_EPS,           hparams.xielu_eps,     hparams.n_layer());
+    } else {
+        add_kv(LLM_KV_XIELU_ALPHA_N,                 hparams.xielu_alpha_n);
+        add_kv(LLM_KV_XIELU_ALPHA_P,                 hparams.xielu_alpha_p);
+        add_kv(LLM_KV_XIELU_BETA,                    hparams.xielu_beta);
+        add_kv(LLM_KV_XIELU_EPS,                     hparams.xielu_eps);
+    }
 
     add_kv(LLM_KV_ATTN_RES_BLOCK_SIZE,               hparams.attn_res_block_size);
     add_kv(LLM_KV_ACTIVATION_SITU_BETA,              hparams.situ_beta);

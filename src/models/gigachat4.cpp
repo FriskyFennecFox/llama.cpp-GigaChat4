@@ -392,7 +392,7 @@ llama_model_gigachat4::graph::graph(const llm_graph_params & params) : llm_build
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_head(cur, model.output, model.output_s);
+    cur = build_head(cur, model.output);
     cb(cur, "result_output", -1);
     res->t_logits = cur;
 }
@@ -460,7 +460,7 @@ llama_model_gigachat4::graph_mtp::graph_mtp(const llm_graph_params & params) : g
     ggml_tensor * concat = ggml_concat(ctx0, e_norm, h_norm, /*dim=*/ 0);
     cb(concat, "mtp_concat", il);
 
-    ggml_tensor * cur = build_lora_mm(layer.nextn.eh_proj, concat, layer.nextn.eh_proj_s);
+    ggml_tensor * cur = build_lora_mm(layer.nextn.eh_proj, concat);
     cb(cur, "mtp_eh_proj", il);
 
     ggml_tensor * residual = cur;
@@ -489,9 +489,9 @@ llama_model_gigachat4::graph_mtp::graph_mtp(const llm_graph_params & params) : g
     cb(cur, "mtp_ffn_norm", il);
 
     cur = build_ffn(cur,
-            layer.ffn_up,   nullptr, layer.ffn_up_s,
-            layer.ffn_gate, nullptr, layer.ffn_gate_s,
-            layer.ffn_down, nullptr, layer.ffn_down_s,
+            layer.ffn_up,   nullptr,
+            layer.ffn_gate, nullptr,
+            layer.ffn_down, nullptr,
             nullptr,
             LLM_FFN_SILU, LLM_FFN_PAR, il);
     cb(cur, "mtp_ffn_out", il);
@@ -519,16 +519,15 @@ llama_model_gigachat4::graph_mtp::graph_mtp(const llm_graph_params & params) : g
     cb(cur, "mtp_shared_head_norm", -1);
 
     ggml_tensor * head_w = layer.nextn.shared_head_head ? layer.nextn.shared_head_head : model.output;
-    ggml_tensor * head_s = layer.nextn.shared_head_head ? layer.nextn.shared_head_head_s : model.output_s;
     GGML_ASSERT(head_w && "GigaChat4 MTP: missing LM head (nextn.shared_head_head or model.output)");
-    cur = build_head(cur, head_w, head_s);
+    cur = build_head(cur, head_w);
     cb(cur, "result_output", -1);
 
     res->t_logits = cur;
 }
 
-ggml_tensor * llama_model_gigachat4::graph::build_head(ggml_tensor * cur, ggml_tensor * weight, ggml_tensor * scale) {
-    cur = build_lora_mm(weight, cur, scale);
+ggml_tensor * llama_model_gigachat4::graph::build_head(ggml_tensor * cur, ggml_tensor * weight) {
+    cur = build_lora_mm(weight, cur);
     if (hparams.f_final_logit_softcapping > 0.0f) {
         cur = ggml_scale(ctx0, cur, 1.0f / hparams.f_final_logit_softcapping);
         cur = ggml_tanh(ctx0, cur);
@@ -577,11 +576,11 @@ std::pair<ggml_tensor *, ggml_tensor *> llama_model_gigachat4::graph::build_qkvz
     const int64_t n_seqs       = ubatch.n_seqs;
     const int64_t n_seq_tokens = ubatch.n_seq_tokens;
 
-    ggml_tensor * qkv = build_lora_mm(model.layers[il].wqkv, input, model.layers[il].wqkv_s);
+    ggml_tensor * qkv = build_lora_mm(model.layers[il].wqkv, input);
     qkv = ggml_reshape_3d(ctx0, qkv, qkv->ne[0], n_seq_tokens, n_seqs);
     cb(qkv, "linear_attn_qkv", il);
 
-    ggml_tensor * z = build_lora_mm(model.layers[il].wqkv_gate, input, model.layers[il].wqkv_gate_s);
+    ggml_tensor * z = build_lora_mm(model.layers[il].wqkv_gate, input);
     cb(z, "linear_attn_z", il);
 
     return { qkv, z };
@@ -610,12 +609,12 @@ ggml_tensor * llama_model_gigachat4::graph::build_layer_attn_linear(
     ggml_tensor * qkv = qkvz.first;
     ggml_tensor * z   = qkvz.second;
 
-    ggml_tensor * beta = build_lora_mm(model.layers[il].ssm_beta, cur, model.layers[il].ssm_beta_s);
+    ggml_tensor * beta = build_lora_mm(model.layers[il].ssm_beta, cur);
     beta = ggml_reshape_4d(ctx0, beta, 1, num_v_heads, n_seq_tokens, n_seqs);
     beta = ggml_sigmoid(ctx0, beta);
     cb(beta, "linear_attn_beta", il);
 
-    ggml_tensor * alpha = build_lora_mm(model.layers[il].ssm_alpha, cur, model.layers[il].ssm_alpha_s);
+    ggml_tensor * alpha = build_lora_mm(model.layers[il].ssm_alpha, cur);
     alpha = ggml_reshape_3d(ctx0, alpha, num_v_heads, n_seq_tokens, n_seqs);
     alpha = ggml_add(ctx0, alpha, model.layers[il].ssm_dt);
     alpha = ggml_softplus(ctx0, alpha);
@@ -691,7 +690,7 @@ ggml_tensor * llama_model_gigachat4::graph::build_layer_attn_linear(
     cb(output, "linear_attn_norm", il);
 
     output = ggml_reshape_3d(ctx0, output, head_v_dim * num_v_heads, n_seq_tokens, n_seqs);
-    cur = build_lora_mm(model.layers[il].ssm_out, output, model.layers[il].ssm_out_s);
+    cur = build_lora_mm(model.layers[il].ssm_out, output);
     cur = ggml_reshape_2d(ctx0, cur, hparams.n_embd, n_seq_tokens * n_seqs);
 
     return cur;
@@ -716,7 +715,7 @@ ggml_tensor * llama_model_gigachat4::graph::build_layer_attn_mla(
     GGML_ASSERT(n_embd_head_qk_nope > 0);
     GGML_ASSERT(kv_lora_rank > 0);
 
-    ggml_tensor * gate = build_lora_mm(layer.wqkv_gate, cur, layer.wqkv_gate_s);
+    ggml_tensor * gate = build_lora_mm(layer.wqkv_gate, cur);
     cb(gate, "attn_gate", il);
 
     // the indexer reads the same q latent
@@ -801,11 +800,11 @@ ggml_tensor * llama_model_gigachat4::graph::build_layer_attn_mla(
 
         // the selection is an additive mask with at most n_sel finite entries per row, flash attention backends that support it skip the masked cells
         const int64_t n_sel = std::min<int64_t>(mctx_mla->get_n_kv(), hparams.indexer_top_k);
-        cur = build_attn_mha(Qcur, k, v, nullptr, sel, nullptr, nullptr, layer.wv_b, n_sel, kq_scale, il);
+        cur = build_attn_mha(Qcur, k, v, sel, nullptr, nullptr, nullptr, nullptr, layer.wv_b, n_sel, kq_scale, il);
     } else {
         // note: MLA with the absorption optimization converts into MQA (ie: GQA with 1 group)
         cur = build_attn(inp_attn,
-                nullptr, nullptr, nullptr,
+                nullptr, nullptr,
                 Qcur, Kcur, Vcur, nullptr, nullptr, layer.wv_b, kq_scale, il);
     }
     cb(cur, "attn_pregate", il);
@@ -814,7 +813,7 @@ ggml_tensor * llama_model_gigachat4::graph::build_layer_attn_mla(
     cur = ggml_mul(ctx0, cur, gate);
     cb(cur, "attn_gated", il);
 
-    cur = build_lora_mm(layer.wo, cur, layer.wo_s);
+    cur = build_lora_mm(layer.wo, cur);
     return cur;
 }
 
@@ -872,33 +871,15 @@ ggml_tensor * llama_model_gigachat4::graph::build_indexer_mask(
     iw = ggml_view_4d(ctx0, iw, n_idx_head, n_tokens/n_stream, 1, n_stream,
             iw->nb[1], iw->nb[2]/n_stream, iw->nb[2]/n_stream, 0);
 
-    // the fused indexer takes an F16 mask, the plain ops add it to F32 scores; one cast serves every sparse layer
+    // the fused indexer takes an F16 mask; one cast serves every sparse layer
     if (kq_mask_lid == nullptr) {
         kq_mask_lid = inp_attn->self_attn_mask.raw;
-        const ggml_type type_mask = cparams.fused_lid ? GGML_TYPE_F16 : GGML_TYPE_F32;
-        if (kq_mask_lid->type != type_mask) {
-            kq_mask_lid = ggml_cast(ctx0, kq_mask_lid, type_mask);
+        if (kq_mask_lid->type != GGML_TYPE_F16) {
+            kq_mask_lid = ggml_cast(ctx0, kq_mask_lid, GGML_TYPE_F16);
         }
     }
 
-    ggml_tensor * score;
-    if (cparams.fused_lid) {
-        score = ggml_lightning_indexer(ctx0, iq, ik, iw, kq_mask_lid);
-        res->add_fused_node({LLM_FUSED_OP_LIGHTNING_INDEXER, score, il});
-    } else {
-        ggml_tensor * q_p = ggml_permute(ctx0, iq, 0, 2, 1, 3); // [n_idx_dim, n_tokens, n_idx_head]
-        ggml_tensor * k_p = ggml_permute(ctx0, ik, 0, 2, 1, 3); // [n_idx_dim, n_kv, 1]
-
-        ggml_tensor * kq = ggml_mul_mat(ctx0, k_p, q_p);        // [n_kv, n_tokens, n_idx_head]
-        kq = ggml_cont(ctx0, ggml_permute(ctx0, kq, 2, 1, 0, 3)); // [n_idx_head, n_tokens, n_kv]
-
-        score = ggml_relu(ctx0, kq);
-        score = ggml_mul(ctx0, score, iw);
-        score = ggml_sum_rows(ctx0, score);                      // [1, n_tokens, n_kv]
-        score = ggml_cont(ctx0, ggml_permute(ctx0, score, 2, 1, 0, 3)); // [n_kv, n_tokens, 1]
-
-        score = ggml_add(ctx0, score, kq_mask_lid);
-    }
+    ggml_tensor * score = ggml_lightning_indexer(ctx0, iq, ik, iw, kq_mask_lid);
     cb(score, "indexer_score", il);
 
     const int64_t n_top_k = std::min<int64_t>(score->ne[0], hparams.indexer_top_k);
@@ -916,9 +897,9 @@ ggml_tensor * llama_model_gigachat4::graph::build_layer_ffn(ggml_tensor * cur, i
 
     if ((uint32_t) il < hparams.n_layer_dense_lead) {
         return build_ffn(cur,
-                layer.ffn_up,   nullptr, layer.ffn_up_s,
-                layer.ffn_gate, nullptr, layer.ffn_gate_s,
-                layer.ffn_down, nullptr, layer.ffn_down_s,
+                layer.ffn_up,   nullptr,
+                layer.ffn_gate, nullptr,
+                layer.ffn_down, nullptr,
                 nullptr,
                 LLM_FFN_SILU, LLM_FFN_PAR, il);
     }
@@ -937,17 +918,14 @@ ggml_tensor * llama_model_gigachat4::graph::build_layer_ffn(ggml_tensor * cur, i
             static_cast<llama_expert_gating_func_type>(hparams.expert_gating_func),
             il,
             nullptr,
-            layer.ffn_gate_up_exps,
-            layer.ffn_up_exps_s,
-            layer.ffn_gate_exps_s,
-            layer.ffn_down_exps_s);
+            layer.ffn_gate_up_exps);
     cb(moe_out, "ffn_moe_out", il);
 
     // FFN shared expert
     ggml_tensor * shared = build_ffn(cur,
-            layer.ffn_up_shexp,   nullptr, layer.ffn_up_shexp_s,
-            layer.ffn_gate_shexp, nullptr, layer.ffn_gate_shexp_s,
-            layer.ffn_down_shexp, nullptr, layer.ffn_down_shexp_s,
+            layer.ffn_up_shexp,   nullptr,
+            layer.ffn_gate_shexp, nullptr,
+            layer.ffn_down_shexp, nullptr,
             nullptr,
             LLM_FFN_SILU, LLM_FFN_PAR, il);
     cb(shared, "ffn_shared", il);

@@ -3344,8 +3344,7 @@ struct llama_model_gigachat4 : public llama_model_base {
         // LM head with the final logit softcapping
         ggml_tensor * build_head(
                     ggml_tensor * cur,
-                    ggml_tensor * weight,
-                    ggml_tensor * scale);
+                    ggml_tensor * weight);
 
         ggml_tensor * build_layer_attn_mla(
          llm_graph_input_attn_k * inp_attn,
